@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { defined } from "../../helpers/defined.js";
 
-async function loadAssistantRendering(mode: "raw" | "markdown") {
+async function loadAssistantRendering(mode: "raw" | "markdown" | "legacy") {
   vi.resetModules();
 
   const debug = vi.fn();
@@ -59,6 +59,20 @@ describe("bot/messages/assistant-rendering", () => {
       blocks: [{ type: "photo" }],
     });
   });
+  it("uses classic HTML for both streaming and final delivery in legacy mode", async () => {
+    const { module } = await loadAssistantRendering("legacy");
+    const text = "# Title\n\nRun `a<&` and **bold**.";
+    const preview = module.prepareAssistantStreamingPayload(text);
+    const final = module.prepareAssistantFinalStreamingPayload(text);
+    expect(preview).toEqual(final);
+    expect(final?.parts).toEqual([{
+      blocks: [],
+      source: "plain",
+      fallbackText: "Title\n\nRun a<& and bold.",
+      legacyHtml: "<b>Title</b>\n\nRun <code>a&lt;&amp;</code> and <b>bold</b>.",
+    }]);
+  });
+
   it("uses plain parts only for assistant final delivery in raw mode", async () => {
     const { module, debug } = await loadAssistantRendering("raw");
 

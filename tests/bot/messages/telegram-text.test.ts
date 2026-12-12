@@ -100,6 +100,38 @@ describe("bot/messages/telegram-text", () => {
     expect(editMessageText).toHaveBeenCalledWith(100, 200, "updated", undefined);
   });
 
+  it("uses classic HTML for send, edit, draft and completion", async () => {
+    const part: TelegramRenderedPart = {
+      blocks: [], source: "plain", fallbackText: "x", legacyHtml: "<code>x</code>",
+    };
+    const sendMessage = vi.fn().mockResolvedValue({ message_id: 321 });
+    const editMessageText = vi.fn().mockResolvedValue(true);
+    const sendMessageDraft = vi.fn().mockResolvedValue(true);
+    const sendRichMessage = vi.fn();
+    const sendRichMessageDraft = vi.fn();
+    const api = { sendMessage, editMessageText, sendMessageDraft, sendRichMessage, sendRichMessageDraft };
+    const signature = getTelegramRenderedPartSignature(part);
+    expect(await sendRenderedBotPart({ api, chatId: 100, part })).toEqual({
+      messageId: 321, deliveredSignature: signature,
+    });
+    expect(await editRenderedBotPart({ api, chatId: 100, messageId: 321, part })).toEqual({
+      deliveredSignature: signature,
+    });
+    expect(await sendDraftBotPart({ api, chatId: 100, draftId: 1, part })).toEqual({
+      deliveredSignature: signature,
+    });
+    expect(await completeDraftPart({ api, chatId: 100, part })).toEqual({
+      messageId: 321, deliveredSignature: signature,
+    });
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage).toHaveBeenCalledWith(100, "<code>x</code>", { parse_mode: "HTML" });
+    expect(editMessageText).toHaveBeenCalledWith(100, 321, "<code>x</code>", { parse_mode: "HTML" });
+    expect(sendMessageDraft).toHaveBeenCalledWith(100, 1, "<code>x</code>", { parse_mode: "HTML" });
+    expect(sendRichMessage).not.toHaveBeenCalled();
+    expect(sendRichMessageDraft).not.toHaveBeenCalled();
+    expect(signature).not.toBe(plainSignature("x"));
+  });
+
   describe("sendRenderedBotPart", () => {
     it("sends native blocks and strips parse mode", async () => {
       const sendMessage = vi.fn();

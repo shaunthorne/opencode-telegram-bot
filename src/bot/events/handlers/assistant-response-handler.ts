@@ -242,7 +242,7 @@ export function keepAssistantDraftsBeforePrompt(
         }
       } catch (error) {
         if (!hasMarkdownImages(text) &&
-            (config.bot.messageFormatMode !== "markdown" || collectAssistantFileLinks(text).length === 0)) {
+            (config.bot.messageFormatMode === "raw" || collectAssistantFileLinks(text).length === 0)) {
           runtime.markAssistantTextDelivered(sessionId, messageId, previousDeliveredText);
         } else {
           telegramOutageNoticeService.markAssistantReplyUndelivered();
@@ -383,7 +383,7 @@ export function registerAssistantResponseHandlers(deps: AssistantResponseDeps): 
 
     runtime.recordAssistantText(sessionId, messageId, messageText);
     if (
-      config.bot.messageFormatMode === "markdown" &&
+      config.bot.messageFormatMode !== "raw" &&
       mode === "edit" &&
       collectAssistantFileLinks(messageText).length > 0
     ) {
@@ -429,7 +429,7 @@ export function registerAssistantResponseHandlers(deps: AssistantResponseDeps): 
     }
 
     if (
-      config.bot.messageFormatMode === "markdown" &&
+      config.bot.messageFormatMode !== "raw" &&
       (hasMarkdownImages(text) || collectAssistantFileLinks(text).length > 0)
     ) {
       return;
@@ -537,7 +537,7 @@ export function registerAssistantResponseHandlers(deps: AssistantResponseDeps): 
         }
 
         const hasDocumentLinks =
-          config.bot.messageFormatMode === "markdown" &&
+          config.bot.messageFormatMode !== "raw" &&
           collectAssistantFileLinks(messageText).length > 0;
         // A pending snapshot may itself wait on this reply's document gate.
         if (!hasDocumentLinks) await runtime.todoSnapshots.flush(sessionId);

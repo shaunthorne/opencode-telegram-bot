@@ -6,8 +6,9 @@ import type { TelegramRenderedPart } from "./types.js";
  * the representation that was sent, not the one that was rendered.
  */
 export function getTelegramRenderedPartSignature(
-  part: Pick<TelegramRenderedPart, "blocks" | "fallbackText" | "source" | "entities">,
+  part: Pick<TelegramRenderedPart, "blocks" | "fallbackText" | "source" | "entities" | "legacyHtml">,
 ): string {
+  if (part.legacyHtml !== undefined) return `legacy\n${part.legacyHtml}`;
   if (part.source === "plain" || part.blocks.length === 0) {
     // Reasoning keeps the same text when it collapses, only the entity changes.
     const entities = part.entities?.length ? JSON.stringify(part.entities) : "";

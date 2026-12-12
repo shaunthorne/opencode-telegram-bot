@@ -173,6 +173,14 @@ export async function sendRenderedBotPart({
     fallbackTextLength: part.fallbackText.length,
   });
 
+  if (part.legacyHtml !== undefined) {
+    const sentMessage = await api.sendMessage(chatId, part.legacyHtml, {
+      ...rawOptions,
+      parse_mode: "HTML",
+    });
+    return { messageId: sentMessage.message_id, deliveredSignature: getTelegramRenderedPartSignature(part) };
+  }
+
   if (isPlainPart(part)) {
     const sentMessage = await api.sendMessage(
       chatId,
@@ -264,6 +272,14 @@ export async function editRenderedBotPart({
     fallbackTextLength: part.fallbackText.length,
   });
 
+  if (part.legacyHtml !== undefined) {
+    await api.editMessageText(chatId, messageId, part.legacyHtml, {
+      ...rawOptions,
+      parse_mode: "HTML",
+    });
+    return { deliveredSignature: getTelegramRenderedPartSignature(part) };
+  }
+
   if (isPlainPart(part)) {
     await api.editMessageText(
       chatId,
@@ -348,6 +364,11 @@ export async function sendDraftBotPart({
     blockCount: part.blocks.length,
   });
 
+  if (part.legacyHtml !== undefined) {
+    await api.sendMessageDraft(chatId, draftId, part.legacyHtml, { parse_mode: "HTML" });
+    return { deliveredSignature: getTelegramRenderedPartSignature(part) };
+  }
+
   if (isPlainPart(part)) {
     await api.sendMessageDraft(chatId, draftId, part.fallbackText);
     return {
@@ -376,6 +397,10 @@ export async function completeDraftPart({
     source: part.source,
     blockCount: part.blocks.length,
   });
+
+  if (part.legacyHtml !== undefined) {
+    return sendRenderedBotPart({ api, chatId, part, options, allowPlainFallback: false });
+  }
 
   if (isPlainPart(part)) {
     const sentMessage = await api.sendMessage(chatId, part.fallbackText, rawOptions);

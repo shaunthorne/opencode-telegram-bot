@@ -7,7 +7,7 @@ import { normalizeLocale, type Locale } from "./i18n/index.js";
 const runtimePaths = getRuntimePaths();
 dotenv.config({ path: runtimePaths.envFilePath, quiet: true });
 
-export type MessageFormatMode = "raw" | "markdown";
+export type MessageFormatMode = "raw" | "markdown" | "legacy";
 export type TtsProvider = "openai" | "google" | "elevenlabs" | "edge";
 export type SttRequestFormat = "multipart" | "json";
 
@@ -150,7 +150,7 @@ function getOptionalMessageFormatModeEnvVar(
   }
 
   const normalized = value.trim().toLowerCase();
-  if (normalized === "raw" || normalized === "markdown") {
+  if (normalized === "raw" || normalized === "markdown" || normalized === "legacy") {
     return normalized;
   }
 

@@ -12,9 +12,19 @@ import {
   type AssistantMarkdownSource,
 } from "../render/assistant-file-links.js";
 import { richBlockHasInlineMath } from "../render/rich-blocks.js";
+import { renderLegacyParts } from "../render/legacy-html.js";
 
 export function createPlainRenderedParts(text: string): TelegramRenderedPart[] {
   return chunkPlainText(text);
+}
+
+function renderLegacyPartsSafe(text: string, source?: AssistantMarkdownSource): TelegramRenderedPart[] {
+  try {
+    return renderLegacyParts(text, source);
+  } catch (error) {
+    logger.warn("[AssistantRender] Legacy rendering failed, falling back to plain text", error);
+    return createPlainRenderedParts(text);
+  }
 }
 
 function useAssistantEntitiesFormat(): boolean {
@@ -50,6 +60,8 @@ export function renderAssistantFinalPartsSafe(
   if (!text) {
     return [];
   }
+
+  if (config.bot.messageFormatMode === "legacy") return renderLegacyPartsSafe(text, source);
 
   const formatMode = useAssistantEntitiesFormat() ? "blocks" : "raw";
 
@@ -144,6 +156,11 @@ export function prepareAssistantStreamingPayload(
 ): StreamingMessagePayload | null {
   if (!messageText) {
     return null;
+  }
+
+  if (config.bot.messageFormatMode === "legacy") {
+    const parts = renderLegacyPartsSafe(messageText);
+    return parts.length > 0 ? { parts } : null;
   }
 
   const formatMode = useAssistantEntitiesFormat() ? "blocks" : "raw";

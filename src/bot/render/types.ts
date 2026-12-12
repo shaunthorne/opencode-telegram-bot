@@ -18,6 +18,8 @@ export interface TelegramRenderedPart {
   blocks: TelegramRichBlock[];
   fallbackText: string;
   source: "blocks" | "plain";
+  /** Balanced classic Bot API HTML; fallbackText is its visible text. */
+  legacyHtml?: string;
   imageDirectory?: string;
   canDeliver?: () => boolean;
   /**

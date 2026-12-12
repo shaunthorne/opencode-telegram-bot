@@ -35,7 +35,7 @@ export async function prepareAssistantDocuments(
   source = text,
 ): Promise<PreparedAssistantDocuments> {
   const prepared: PreparedAssistantDocuments = { text, documents: [], directory, canDeliver };
-  if (config.bot.messageFormatMode !== "markdown" || !canDeliver()) return prepared;
+  if (config.bot.messageFormatMode === "raw" || !canDeliver()) return prepared;
   const links = collectAssistantFileLinks(source);
   const textLinks = source === text ? links : collectAssistantFileLinks(text, source);
   const kinds = await classifyAssistantDocuments(directory, [

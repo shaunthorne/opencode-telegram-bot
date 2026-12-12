@@ -14,6 +14,8 @@ import { toRenderedBlocks } from "../render/pipeline.js";
 import { chunkTelegramRenderedBlocks } from "../render/chunker.js";
 import { richBlockHasInlineMath } from "../render/rich-blocks.js";
 import { logger } from "../../utils/logger.js";
+import { renderAssistantFinalPartsSafe } from "./assistant-rendering.js";
+import { chunkPlainText } from "../render/chunker.js";
 import { telegramOutageNoticeService } from "../../app/services/telegram-outage-notice-service.js";
 import {
   prepareAssistantDocuments,
@@ -111,7 +113,19 @@ export function createScheduledTaskDeliverySender(
       const mathOnlyPromotion =
         !hasAttachments && resultBlocks.some(({ block }) => richBlockHasInlineMath(block));
 
-      if (hasAttachments || mathOnlyPromotion) {
+      if (delivery.status === "success" && config.bot.messageFormatMode === "legacy") {
+        for (const part of chunkPlainText(delivery.notificationText)) {
+          await sendRenderedBotPart({ api, chatId, part, options: partOptions });
+        }
+        for (const part of renderAssistantFinalPartsSafe(prepared.text, undefined, undefined, prepared.markdown)) {
+          await sendRenderedBotPart({
+            api,
+            chatId,
+            part,
+            options: { ...partOptions, ...AGENT_TEXT_LINK_PREVIEW_OPTIONS },
+          });
+        }
+      } else if (hasAttachments || mathOnlyPromotion) {
         // The header is literal and separate from the parsed assistant result.
         const header = toRenderedBlocks([{ type: "plain", text: delivery.notificationText }]);
         const parts = chunkTelegramRenderedBlocks([...header, ...resultBlocks]);

@@ -186,6 +186,12 @@ describe("config boolean env parsing", () => {
     expect(config.bot.messageFormatMode).toBe("markdown");
   });
 
+  it("parses legacy message format mode", async () => {
+    vi.stubEnv("MESSAGE_FORMAT_MODE", " LEGACY ");
+    const config = await loadConfig();
+    expect(config.bot.messageFormatMode).toBe("legacy");
+  });
+
   it("parses raw message format mode", async () => {
     vi.stubEnv("MESSAGE_FORMAT_MODE", "raw");
 
