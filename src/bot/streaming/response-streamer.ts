@@ -91,10 +91,18 @@ function isEmptyPart(part: TelegramRenderedPart): boolean {
  * swapped part by part; the resulting part count may differ.
  */
 function toPlainPayload(payload: StreamingMessagePayload): StreamingMessagePayload {
-  // Nothing native to degrade: re-chunking here would only invalidate the
-  // entity offsets a plain part carries.
+  // Classic HTML parts already fit the text budget; remove only their HTML
+  // representation. Re-chunking would invalidate any plain entity offsets.
   if (payload.parts.every((part) => part.blocks.length === 0)) {
-    return payload;
+    if (!payload.parts.some((part) => part.legacyHtml !== undefined)) return payload;
+    return {
+      ...payload,
+      parts: payload.parts.map((part) =>
+        part.legacyHtml === undefined
+          ? part
+          : { blocks: [], fallbackText: part.fallbackText, source: "plain" },
+      ),
+    };
   }
 
   const text = payload.parts

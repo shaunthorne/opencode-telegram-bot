@@ -210,6 +210,19 @@ describe("bot/messages/scheduled-task-delivery", () => {
     expect(calls[1]?.options?.link_preview_options).toBeUndefined();
   });
 
+  it("sends legacy scheduled results as classic HTML without rich methods", async () => {
+    config.bot.messageFormatMode = "legacy";
+    const sendMessage = vi.fn().mockResolvedValue({ message_id: 1 });
+    const sendRichMessage = vi.fn();
+    await createScheduledTaskDeliverySender({ sendMessage, sendRichMessage, sendDocument: vi.fn() }, 777)
+      .send(createDelivery({ notificationText: "Task **literal**", resultText: "Run `pwd`" }));
+    expect(sendMessage).toHaveBeenNthCalledWith(1, 777, "Task **literal**", undefined);
+    expect(sendMessage).toHaveBeenNthCalledWith(2, 777, "Run <code>pwd</code>", {
+      parse_mode: "HTML", ...agentPreview,
+    });
+    expect(sendRichMessage).not.toHaveBeenCalled();
+  });
+
   it("keeps the link preview on every reply part in raw mode", async () => {
     config.bot.messageFormatMode = "raw";
 

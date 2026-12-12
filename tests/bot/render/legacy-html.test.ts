@@ -37,6 +37,11 @@ describe("legacy HTML rendering", () => {
     expect(html).not.toContain("<script>");
   });
 
+  it("keeps list items compact, including nested lists and inline code", () => {
+    const html = renderLegacyParts("- Run `pwd`\n  - nested\n- next")[0]?.legacyHtml;
+    expect(html).toBe("- Run <code>pwd</code>\n  - nested\n- next");
+  });
+
   it("handles unfinished fenced code without switching to rich messages", () => {
     const parts = renderLegacyParts("```sh\necho hi");
     expect(parts[0]?.legacyHtml).toBe('<pre><code class="language-sh">echo hi</code></pre>');

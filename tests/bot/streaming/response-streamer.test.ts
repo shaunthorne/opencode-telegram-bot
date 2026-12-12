@@ -78,6 +78,40 @@ describe("bot/streaming/response-streamer", () => {
     vi.useRealTimers();
   });
 
+  it("keeps legacy formatting on final edits, even when visible text is unchanged", async () => {
+    const sendPart = vi.fn(async (part: TelegramRenderedPart) => ({
+      messageId: 42, deliveredSignature: signature(part),
+    }));
+    const editPart = vi.fn(async (_id: number, part: TelegramRenderedPart) => ({
+      deliveredSignature: signature(part),
+    }));
+    const streamer = new ResponseStreamer({ throttleMs: 0, sendPart, editPart, deleteText: vi.fn() });
+    const first = { ...plainPart("x"), legacyHtml: "x" };
+    const last = { ...plainPart("x"), legacyHtml: "<code>x</code>" };
+    streamer.enqueue("s", "m", { parts: [first] });
+    await streamer.flushPending("s", "m");
+    expect(await streamer.complete("s", "m", { parts: [last] })).toEqual({
+      streamed: true, telegramMessageIds: [42],
+    });
+    expect(editPart).toHaveBeenCalledWith(42, last, undefined, "s");
+  });
+
+  it("keeps later legacy updates plain after a transport degradation", async () => {
+    const sendPart = vi.fn(async (part: TelegramRenderedPart) => ({
+      messageId: 42, deliveredSignature: signature(plainPart(part.fallbackText)), degradedToPlain: true,
+    }));
+    const editPart = vi.fn(async (_id: number, part: TelegramRenderedPart) => ({
+      deliveredSignature: signature(part),
+    }));
+    const streamer = new ResponseStreamer({ throttleMs: 0, sendPart, editPart, deleteText: vi.fn() });
+    streamer.enqueue("s", "m", { parts: [{ ...plainPart("x"), legacyHtml: "<code>x</code>" }] });
+    await streamer.flushPending("s", "m");
+    expect(await streamer.complete("s", "m", { parts: [{ ...plainPart("xy"), legacyHtml: "<code>xy</code>" }] })).toEqual({
+      streamed: true, telegramMessageIds: [42],
+    });
+    expect(editPart).toHaveBeenCalledWith(42, plainPart("xy"), undefined, "s");
+  });
+
   it("throttles updates and sends only the latest payload", async () => {
     vi.useFakeTimers();
 

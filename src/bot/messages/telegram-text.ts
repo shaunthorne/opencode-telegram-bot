@@ -4,6 +4,8 @@ import { logger } from "../../utils/logger.js";
 import {
   editMessageWithMarkdownFallback,
   isTelegramBadRequestError,
+  isTelegramEntityUrlError,
+  isTelegramMarkdownParseError,
   sendMessageWithMarkdownFallback,
 } from "./send-with-markdown-fallback.js";
 import { chunkPlainText } from "../render/chunker.js";
@@ -140,6 +142,36 @@ function withPlainEntities<T extends { entities?: MessageEntity[] } | undefined>
   return { ...(options ?? {}), entities: part.entities } as T;
 }
 
+/** Retry only rejected HTML/entity payloads, never ambiguous network failures. */
+async function deliverLegacyPart<T>(
+  part: TelegramRenderedPart & { legacyHtml: string },
+  deliver: (text: string, formatted: boolean) => Promise<T>,
+): Promise<RenderedPartDeliveryResult & { result: T }> {
+  try {
+    const result = await deliver(part.legacyHtml, true);
+    return { result, deliveredSignature: getTelegramRenderedPartSignature(part) };
+  } catch (error) {
+    if (!isTelegramBadRequestError(error) ||
+        (!isTelegramMarkdownParseError(error) && !isTelegramEntityUrlError(error))) {
+      throw error;
+    }
+    logger.warn("[Bot] Legacy HTML rejected, retrying as plain text", error);
+    const result = await deliver(part.fallbackText, false);
+    return { result, deliveredSignature: plainSignature(part.fallbackText), degradedToPlain: true };
+  }
+}
+
+function legacyFormattingOptions<T extends { parse_mode?: string; entities?: MessageEntity[] }>(
+  options: T | undefined,
+  formatted: boolean,
+): T {
+  const clean = { ...options } as T;
+  delete clean.parse_mode;
+  delete clean.entities;
+  if (formatted) clean.parse_mode = "HTML";
+  return clean;
+}
+
 export async function sendBotText({
   api,
   chatId,
@@ -174,11 +206,11 @@ export async function sendRenderedBotPart({
   });
 
   if (part.legacyHtml !== undefined) {
-    const sentMessage = await api.sendMessage(chatId, part.legacyHtml, {
-      ...rawOptions,
-      parse_mode: "HTML",
-    });
-    return { messageId: sentMessage.message_id, deliveredSignature: getTelegramRenderedPartSignature(part) };
+    const { result, ...delivery } = await deliverLegacyPart(
+      { ...part, legacyHtml: part.legacyHtml },
+      (text, formatted) => api.sendMessage(chatId, text, legacyFormattingOptions(rawOptions, formatted)),
+    );
+    return { messageId: result.message_id, ...delivery };
   }
 
   if (isPlainPart(part)) {
@@ -273,11 +305,11 @@ export async function editRenderedBotPart({
   });
 
   if (part.legacyHtml !== undefined) {
-    await api.editMessageText(chatId, messageId, part.legacyHtml, {
-      ...rawOptions,
-      parse_mode: "HTML",
-    });
-    return { deliveredSignature: getTelegramRenderedPartSignature(part) };
+    const { deliveredSignature, degradedToPlain } = await deliverLegacyPart(
+      { ...part, legacyHtml: part.legacyHtml },
+      (text, formatted) => api.editMessageText(chatId, messageId, text, legacyFormattingOptions(rawOptions, formatted)),
+    );
+    return { deliveredSignature, ...(degradedToPlain ? { degradedToPlain } : {}) };
   }
 
   if (isPlainPart(part)) {
@@ -365,8 +397,11 @@ export async function sendDraftBotPart({
   });
 
   if (part.legacyHtml !== undefined) {
-    await api.sendMessageDraft(chatId, draftId, part.legacyHtml, { parse_mode: "HTML" });
-    return { deliveredSignature: getTelegramRenderedPartSignature(part) };
+    const { deliveredSignature, degradedToPlain } = await deliverLegacyPart(
+      { ...part, legacyHtml: part.legacyHtml },
+      (text, formatted) => api.sendMessageDraft(chatId, draftId, text, formatted ? { parse_mode: "HTML" } : undefined),
+    );
+    return { deliveredSignature, ...(degradedToPlain ? { degradedToPlain } : {}) };
   }
 
   if (isPlainPart(part)) {

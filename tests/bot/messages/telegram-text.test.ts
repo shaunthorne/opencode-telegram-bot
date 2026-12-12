@@ -132,6 +132,20 @@ describe("bot/messages/telegram-text", () => {
     expect(signature).not.toBe(plainSignature("x"));
   });
 
+  it("degrades rejected classic HTML to plain text without rich calls", async () => {
+    const part: TelegramRenderedPart = {
+      blocks: [], source: "plain", fallbackText: "x", legacyHtml: "<code>x</code>",
+    };
+    const sendMessage = vi.fn()
+      .mockRejectedValueOnce(badRequestError("Bad Request: can't parse entities"))
+      .mockResolvedValueOnce({ message_id: 321 });
+    const sendRichMessage = vi.fn();
+    const result = await sendRenderedBotPart({ api: { sendMessage, sendRichMessage }, chatId: 100, part });
+    expect(result).toEqual({ messageId: 321, deliveredSignature: plainSignature("x"), degradedToPlain: true });
+    expect(sendMessage).toHaveBeenNthCalledWith(2, 100, "x", {});
+    expect(sendRichMessage).not.toHaveBeenCalled();
+  });
+
   describe("sendRenderedBotPart", () => {
     it("sends native blocks and strips parse mode", async () => {
       const sendMessage = vi.fn();

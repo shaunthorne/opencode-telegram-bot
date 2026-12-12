@@ -153,7 +153,7 @@ export class TelegramEventDelivery {
     const draftId = this.nextDraftId;
     this.nextDraftId += 1;
     const result = await this.editDraftPart(destination, draftId, part);
-    return { messageId: draftId, deliveredSignature: result.deliveredSignature };
+    return { messageId: draftId, ...result };
   }
 
   editDraftPart(destination: TelegramDestination, draftId: number, part: TelegramRenderedPart) {

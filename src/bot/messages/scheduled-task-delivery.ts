@@ -114,16 +114,23 @@ export function createScheduledTaskDeliverySender(
         !hasAttachments && resultBlocks.some(({ block }) => richBlockHasInlineMath(block));
 
       if (delivery.status === "success" && config.bot.messageFormatMode === "legacy") {
-        for (const part of chunkPlainText(delivery.notificationText)) {
-          await sendRenderedBotPart({ api, chatId, part, options: partOptions });
-        }
-        for (const part of renderAssistantFinalPartsSafe(prepared.text, undefined, undefined, prepared.markdown)) {
-          await sendRenderedBotPart({
-            api,
-            chatId,
-            part,
-            options: { ...partOptions, ...AGENT_TEXT_LINK_PREVIEW_OPTIONS },
-          });
+        try {
+          for (const part of chunkPlainText(delivery.notificationText)) {
+            await sendRenderedBotPart({ api, chatId, part, options: partOptions });
+          }
+          for (const part of renderAssistantFinalPartsSafe(prepared.text, undefined, undefined, prepared.markdown)) {
+            await sendRenderedBotPart({
+              api,
+              chatId,
+              part,
+              options: { ...partOptions, ...AGENT_TEXT_LINK_PREVIEW_OPTIONS },
+            });
+          }
+        } catch (error) {
+          // A partially or ambiguously delivered multi-part reply must not be replayed.
+          logger.error("[ScheduledTaskDelivery] Legacy result delivery failed", { taskId: delivery.taskId, error });
+          telegramOutageNoticeService.markAssistantReplyUndelivered();
+          return true;
         }
       } else if (hasAttachments || mathOnlyPromotion) {
         // The header is literal and separate from the parsed assistant result.

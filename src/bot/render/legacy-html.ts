@@ -18,6 +18,7 @@ interface Tag {
 interface LegacyBlock {
   runs: Run[];
   quote?: boolean;
+  separator?: string;
 }
 
 function escapeHtml(text: string): string {
@@ -62,7 +63,7 @@ function inlineRuns(nodes: InlineNode[], tags: Tag[] = []): Run[] {
         const children = inlineRuns(node.text, canLink
           ? [...tags, { open: `<a href="${escapeHtml(node.url)}">`, close: "</a>" }]
           : tags);
-        if (!canLink && children.map((run) => run.text).join("") !== node.url) {
+        if ((!canLink || !children.some((run) => run.tags.some((entry) => entry.open.startsWith("<a ")))) && children.map((run) => run.text).join("") !== node.url) {
           children.push({ text: ` (${node.url})`, tags });
         }
         return children;
@@ -96,7 +97,11 @@ function hasCode(runs: Run[]): boolean {
   return runs.some((run) => run.tags.some((entry) => entry.open === "<code>" || entry.open.startsWith("<pre>")));
 }
 
-function blockRuns(block: TelegramBlock): LegacyBlock[] {
+function hasPre(runs: Run[]): boolean {
+  return runs.some((run) => run.tags.some((entry) => entry.open.startsWith("<pre>")));
+}
+
+function blockRuns(block: TelegramBlock, listDepth = 0): LegacyBlock[] {
   switch (block.type) {
     case "paragraph":
     case "heading":
@@ -106,21 +111,27 @@ function blockRuns(block: TelegramBlock): LegacyBlock[] {
     case "table":
       return [{ runs: [preRun(buildAlignedTableText(block.rows))] }];
     case "blockquote":
-      return block.blocks.flatMap(blockRuns).map((child) =>
+      return block.blocks.flatMap((inner) => blockRuns(inner, listDepth)).map((child) =>
         hasCode(child.runs)
           ? { runs: [{ text: "> ", tags: [] }, ...child.runs] }
           : { ...child, quote: true });
-    case "list":
-      return block.items.flatMap((item, index) => {
-        const marker = plainListItemMarker(item, index, block.ordered, block.start ?? 1);
-        const children = item.blocks.flatMap(blockRuns);
-        if (children.length === 0) return [{ runs: [{ text: marker, tags: [] }] }];
-        const first = children[0]!;
-        if (first.quote || hasCode(first.runs)) {
-          return [{ runs: [{ text: marker, tags: [] }] }, ...children];
+    case "list": {
+      const items = block.items.flatMap((item, index): LegacyBlock[] => {
+        const marker = "  ".repeat(listDepth) +
+          plainListItemMarker(item, index, block.ordered, block.start ?? 1);
+        const children = item.blocks.flatMap((inner) =>
+          blockRuns(inner, inner.type === "list" ? listDepth + 1 : listDepth),
+        );
+        const markerRun: Run = { text: marker, tags: [] };
+        const first = children[0];
+        if (!first) return [{ runs: [markerRun] }];
+        if (first.quote || hasPre(first.runs) || item.blocks[0]?.type === "list") {
+          return [{ runs: [markerRun] }, ...children];
         }
-        return [{ runs: [{ text: marker, tags: [] }, ...first.runs] }, ...children.slice(1)];
+        return [{ runs: [markerRun, ...first.runs] }, ...children.slice(1)];
       });
+      return items.map((item, index) => index ? { ...item, separator: "\n" } : item);
+    }
     case "math":
       return [{ runs: [{ text: `$$${block.expression}$$`, tags: [] }] }];
     default:
@@ -138,7 +149,7 @@ export function renderLegacyParts(
   markdown: string,
   source: AssistantMarkdownSource = { text: markdown },
 ): TelegramRenderedPart[] {
-  const blocks = parseAssistantTelegramBlocks(markdown, true, source).flatMap(blockRuns);
+  const blocks = parseAssistantTelegramBlocks(markdown, true, source).flatMap((block) => blockRuns(block));
   const parts: TelegramRenderedPart[] = [];
   let text = "";
   let html = "";
@@ -155,10 +166,11 @@ export function renderLegacyParts(
     if (!runs.length) continue;
     const blockLength = runs.reduce((sum, run) => sum + run.text.length, 0);
     // Keep ordinary blocks together where possible. Quotes must start on a new line.
-    if (text && (blockLength + text.length + 2 > PLAIN_MAX_PART_CHARS || runCount + runs.length > 40)) flush();
+    const separator = block.separator ?? "\n\n";
+    if (text && (blockLength + text.length + separator.length > PLAIN_MAX_PART_CHARS || runCount + runs.length > 40)) flush();
     if (text) {
-      text += "\n\n";
-      html += "\n\n";
+      text += separator;
+      html += separator;
     }
 
     let quoteOpen = false;
